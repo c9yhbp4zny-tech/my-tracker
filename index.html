@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Driver Logbook & Expenses</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f6f9;
+            margin: 0;
+            padding: 15px;
+            color: #333;
+        }
+        .container {
+            max-width: 500px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h2 { text-align: center; margin-top: 0; color: #1a73e8; font-size: 24px; }
+        
+        /* Navigation Tabs */
+        .tabs {
+            display: flex;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #eee;
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 12px;
+            background: none;
+            border: none;
+            font-size: 16px;
+            font-weight: bold;
+            color: #666;
+            cursor: pointer;
+            text-align: center;
+        }
+        .tab-btn.active {
+            color: #1a73e8;
+            border-bottom: 3px solid #1a73e8;
+        }
+        
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 14px; }
+        input, select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 16px;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: #1a73e8;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-bottom: 10px;
+        }
+        button:hover { background-color: #1557b0; }
+        
+        .export-btn { background-color: #34a853; margin-top: 15px; }
+        .export-btn:hover { background-color: #2d8b47; }
+
+        .log-list { margin-top: 25px; }
+        .log-item {
+            background: #f9f9f9;
+            padding: 12px;
+            border-left: 5px solid #1a73e8;
+            margin-bottom: 10px;
+            border-radius: 4px;
+            position: relative;
+        }
+        .log-item.expense-item { border-left-color: #e52d27; }
+        
+        .delete-btn {
+            position: absolute;
+            right: 10px;
+            top: 12px;
+            background: #ff4d4d;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 5px 8px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🚗 Driver Hub</h2>
+    
+    <!-- Tab Navigation -->
+    <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('shifts')">Log KM</button>
+        <button class="tab-btn" onclick="switchTab('expenses')">Log Expense</button>
+    </div>
+
+    <!-- SHIFTS TAB -->
+    <div id="shifts" class="tab-content active">
+        <div class="form-group">
+            <label for="shiftDate">Date</label>
+            <input type="date" id="shiftDate">
+        </div>
+        <div class="form-group">
+            <label for="startKm">Start KM</label>
+            <input type="number" id="startKm" placeholder="e.g. 45000" inputmode="numeric">
+        </div>
+        <div class="form-group">
+            <label for="endKm">End KM</label>
+            <input type="number" id="endKm" placeholder="e.g. 45120" inputmode="numeric">
+        </div>
+        <button onclick="saveShift()">Save Shift</button>
+        
+        <div class="log-list" id="shiftList">
+            <h3>Recent Shifts</h3>
+        </div>
+    </div>
+
+    <!-- EXPENSES TAB -->
+    <div id="expenses" class="tab-content">
+        <div class="form-group">
+            <label for="expenseDate">Date</label>
+            <input type="date" id="expenseDate">
+        </div>
+        <div class="form-group">
+            <label for="expenseCategory">Category (Description)</label>
+            <select id="expenseCategory">
+                <option value="Fuel">Fuel</option>
+                <option value="Service">Service</option>
+                <option value="Registration">Registration</option>
+                <option value="Repair">Repair</option>
+                <option value="Clean">Clean</option>
+                <option value="Insurance">Insurance</option>
+                <option value="Inspection">Inspection</option>
+                <option value="CPV Pay">CPV Pay</option>
+                <option value="Other">Other</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="expenseAmount">Amount ($)</label>
+            <input type="number" id="expenseAmount" placeholder="0.00" step="0.01" inputmode="decimal">
+        </div>
+        <div class="form-group">
+            <label for="expenseNotes">Notes (Optional)</label>
+            <input type="text" id="expenseNotes" placeholder="e.g. Mechanic name, petrol station">
+        </div>
+        <button style="background-color: #e52d27;" onclick="saveExpense()">Save Expense</button>
+        
+        <div class="log-list" id="expenseList">
+            <h3>Recent Expenses</h3>
+        </div>
+    </div>
+
+    <!-- Universal Export Button -->
+    <button class="export-btn" onclick="exportDataCSV()">Export All to Excel/CSV</button>
+</div>
+
+<script>
+    // Set default dates to today
+    document.getElementById('shiftDate').valueAsDate = new Date();
+    document.getElementById('expenseDate').valueAsDate = new Date();
+
+    // Load data on start
+    window.onload = function() {
+        displayShifts();
+        displayExpenses();
+    };
+
+    // Tab switcher logic
+    function switchTab(tabId) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        
+        document.getElementById(tabId).classList.add('active');
+        event.currentTarget.classList.add('active');
+    }
+
+    // --- SHIFT LOGIC ---
+    function saveShift() {
+        const date = document.getElementById('shiftDate').value;
+        const startKm = parseFloat(document.getElementById('startKm').value);
+        const endKm = parseFloat(document.getElementById('endKm').value);
+
+        if (!date || isNaN(startKm) || isNaN(endKm)) {
+            alert('Please fill out all fields.');
+            return;
+        }
+        if (endKm < startKm) {
+            alert('End KM cannot be less than Start KM.');
+            return;
+        }
+
+        const totalKm = endKm - startKm;
+        const newShift = { id: Date.now(), date, startKm, endKm, totalKm };
+
+        let shifts = JSON.parse(localStorage.getItem('rideshare_shifts')) || [];
+        shifts.unshift(newShift);
+        localStorage.setItem('rideshare_shifts', JSON.stringify(shifts));
+
+        document.getElementById('startKm').value = '';
+        document.getElementById('endKm').value = '';
+        displayShifts();
+    }
+
+    function displayShifts() {
+        const shifts = JSON.parse(localStorage.getItem('rideshare_shifts')) || [];
+        const shiftList = document.getElementById('shiftList');
+        shiftList.innerHTML = '<h3>Recent Shifts</h3>';
+
+        if (shifts.length === 0) {
+            shiftList.innerHTML += '<p style="color: #666; font-size:14px;">No shifts logged yet.</p>';
+            return;
+        }
+
+        shifts.forEach(shift => {
+            const formattedDate = new Date(shift.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+            const item = document.createElement('div');
+            item.className = 'log-item';
+            item.innerHTML = `
+                <strong>${formattedDate}</strong><br>
+                Start: ${shift.startKm} km | End: ${shift.endKm} km<br>
+                <strong>Total: ${shift.totalKm} km</strong>
+                <button class="delete-btn" onclick="deleteShift(${shift.id})">Delete</button>
+            `;
+            shiftList.appendChild(item);
+        });
+    }
+
+    function deleteShift(id) {
+        if(confirm("Delete this shift log?")) {
+            let shifts = JSON.parse(localStorage.getItem('rideshare_shifts')) || [];
+            shifts = shifts.filter(s => s.id !== id);
+            localStorage.setItem('rideshare_shifts', JSON.stringify(shifts));
+            displayShifts();
+        }
+    }
+
+    // --- EXPENSE LOGIC ---
+    function saveExpense() {
+        const date = document.getElementById('expenseDate').value;
+        const category = document.getElementById('expenseCategory').value;
+        const amount = parseFloat(document.getElementById('expenseAmount').value);
+        const notes = document.getElementById('expenseNotes').value;
+
+        if (!date || isNaN(amount) || amount <= 0) {
+            alert('Please enter a valid amount.');
+            return;
+        }
+
+        const newExpense = { id: Date.now(), date, category, amount, notes };
+
+        let expenses = JSON.parse(localStorage.getItem('rideshare_expenses')) || [];
+        expenses.unshift(newExpense);
+        localStorage.setItem('rideshare_expenses', JSON.stringify(expenses));
+
+        document.getElementById('expenseAmount').value = '';
+        document.getElementById('expenseNotes').value = '';
+        displayExpenses();
+    }
+
+    function displayExpenses() {
+        const expenses = JSON.parse(localStorage.getItem('rideshare_expenses')) || [];
+        const expenseList = document.getElementById('expenseList');
+        expenseList.innerHTML = '<h3>Recent Expenses</h3>';
+
+        if (expenses.length === 0) {
+            expenseList.innerHTML += '<p style="color: #666; font-size:14px;">No expenses logged yet.</p>';
+            return;
+        }
+
+        expenses.forEach(exp => {
+            const formattedDate = new Date(exp.date).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+            const item = document.createElement('div');
+            item.className = 'log-item expense-item';
+            item.innerHTML = `
+                <strong>${formattedDate}</strong> - <span style="color:#e52d27; font-weight:bold;">${exp.category}</span><br>
+                Amount: $${exp.amount.toFixed(2)} ${exp.notes ? `| <em>${exp.notes}</em>` : ''}
+                <button class="delete-btn" onclick="deleteExpense(${exp.id})">Delete</button>
+            `;
+            expenseList.appendChild(item);
+        });
+    }
+
+    function deleteExpense(id) {
+        if(confirm("Delete this expense log?")) {
+            let expenses = JSON.parse(localStorage.getItem('rideshare_expenses')) || [];
+            expenses = expenses.filter(e => e.id !== id);
+            localStorage.setItem('rideshare_expenses', JSON.stringify(expenses));
+            displayExpenses();
+        }
+    }
+
+    // --- COMBINED EXPORT TO CSV LOGIC ---
+    function exportDataCSV() {
+        const shifts = JSON.parse(localStorage.getItem('rideshare_shifts')) || [];
+        const expenses = JSON.parse(localStorage.getItem('rideshare_expenses')) || [];
+        
+        if(shifts.length === 0 && expenses.length === 0) {
+            alert("No data available to export!");
+            return;
+        }
+        
+        let csvContent = "data:text/csv;charset=utf-8,";
+        
+        // Section 1: KMs Data
+        csvContent += "SHIFTS & KILOMETERS\nDate,Start KM,End KM,Total KM\n";
+        shifts.forEach(s => {
+            csvContent += `${s.date},${s.startKm},${s.endKm},${s.totalKm}\n`;
+        });
+        
+        csvContent += "\n\n"; // Blank lines to separate datasets cleanly in Excel
+        
+        // Section 2: Expenses Data
+        csvContent += "EXPENSES\nDate,Category/Description,Amount ($),Notes\n";
+        expenses.forEach(e => {
+            // Escape quotes inside custom notes to keep CSV intact
+            let cleanNotes = e.notes ? e.notes.replace(/"/g, '""') : '';
+            csvContent += `${e.date},${e.category},${e.amount.toFixed(2)},"${cleanNotes}"\n`;
+        });
+
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "rideshare_hub_data.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+</script>
+
+</body>
+</html>
